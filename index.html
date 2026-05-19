@@ -1200,12 +1200,14 @@
         } else {
           nameHtml = `<div class="ov-course-name"><span>${escHtml(item.name || 'Unnamed')}</span></div>`;
           typeBadge = `<span class="custom-badge">✏️ Manual</span>`;
-          if (grade !== null) {
-            const cls = gradeColor(grade);
-            gradeHtml = `<span class="ov-grade-cell ${cls}">${grade.toFixed(1)}%</span>`;
-          } else {
-            gradeHtml = `<span class="ov-grade-cell muted">No grade</span>`;
-          }
+          gradeHtml = `<div style="display:flex;align-items:center;gap:5px;">
+            <input type="number" min="0" max="100" step="0.1"
+                   value="${grade !== null ? grade.toFixed(2) : ''}"
+                   placeholder="0–100"
+                   oninput="updateOverallGrade(${i}, this.value)"
+                   style="max-width:80px;" />
+            <span style="font-size:12px;color:var(--muted);">%</span>
+          </div>`;
         }
 
         const tr = document.createElement('tr');
@@ -1245,6 +1247,32 @@
       orNote.textContent = totalCredits > 0
         ? `${totalCredits} credit${totalCredits !== 1 ? 's' : ''} added (waiting for grades)`
         : 'No courses with grades yet';
+    } else {
+      const cls = gradeColor(grade);
+      orGrade.textContent  = grade.toFixed(2) + '%';
+      orLetter.textContent = letterGrade(grade);
+      orGrade.className  = `or-value ${cls}`;
+      orLetter.className = `or-value ${cls}`;
+      orBar.style.width = Math.min(grade, 100) + '%';
+      const counted = data.overallItems.filter(item => resolveOverallGrade(item) !== null).length;
+      orNote.textContent = `${totalCredits} credit${totalCredits !== 1 ? 's' : ''} across ${counted} course${counted !== 1 ? 's' : ''}`;
+    }
+  }
+
+  function updateOverallGrade(i, val) {
+    data.overallItems[i].grade = val;
+    saveData(data);
+    const { grade, totalCredits } = calcOverall();
+    const orGrade  = document.getElementById('orGrade');
+    const orLetter = document.getElementById('orLetter');
+    const orBar    = document.getElementById('orBar');
+    const orNote   = document.getElementById('orNote');
+    if (grade === null) {
+      orGrade.textContent  = '—';
+      orLetter.textContent = '—';
+      orGrade.className = orLetter.className = 'or-value';
+      orBar.style.width = '0%';
+      orNote.textContent = 'No courses with grades yet';
     } else {
       const cls = gradeColor(grade);
       orGrade.textContent  = grade.toFixed(2) + '%';
