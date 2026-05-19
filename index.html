@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grade Calculator</title>
+  <style>
+    /* ── Reset & base ─────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #1a1a1a;
+      --surface:   #242424;
+      --surface2:  #2e2e2e;
+      --border:    #3a3a3a;
+      --accent:    #5b6af5;
+      --accent-h:  #4a58e0;
+      --text:      #e8e8e8;
+      --muted:     #888;
+      --danger:    #e05252;
+      --green:     #4caf78;
+      --yellow:    #e0a84c;
+      --radius:    14px;
+      --card-w:    220px;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* ── Shared utilities ─────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 8px 16px; border-radius: 8px; border: none;
+      font-size: 14px; font-weight: 500; cursor: pointer;
+      transition: background .15s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn-primary  { background: var(--accent);  color: #fff; }
+    .btn-primary:hover  { background: var(--accent-h); }
+    .btn-ghost   { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: var(--surface2); }
+    .btn-danger  { background: var(--danger); color: #fff; }
+    .btn-danger:hover { opacity: .85; }
+
+    input[type="text"], input[type="number"] {
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 8px 12px;
+      font-size: 14px; outline: none; transition: border-color .15s;
+      width: 100%;
+    }
+    input:focus { border-color: var(--accent); }
+
+    select {
+      background: var(--surface2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 8px 12px;
+      font-size: 14px; outline: none; transition: border-color .15s;
+      width: 100%; cursor: pointer;
+    }
+    select:focus { border-color: var(--accent); }
+    select option { background: var(--surface2); }
+
+    /* ── Overlay modal ────────────────────────────────────── */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.6);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 100; opacity: 0; pointer-events: none;
+      transition: opacity .2s;
+    }
+    .overlay.open { opacity: 1; pointer-events: all; }
+    .modal {
+      background: var(--surface); border-radius: var(--radius);
+      border: 1px solid var(--border); padding: 28px;
+      width: min(460px, 92vw); transform: translateY(10px);
+      transition: transform .2s;
+    }
+    .overlay.open .modal { transform: translateY(0); }
+    .modal h2 { margin-bottom: 18px; font-size: 18px; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 18px; justify-content: flex-end; }
+
+    /* ── Tab navigation ───────────────────────────────────── */
+    .tab-nav {
+      display: flex; gap: 2px;
+      padding: 0 40px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 0;
+    }
+    .tab-btn {
+      padding: 12px 20px; font-size: 14px; font-weight: 500;
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; border-bottom: 2px solid transparent;
+      margin-bottom: -1px; transition: color .15s, border-color .15s;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    /* ── Tab panels ───────────────────────────────────────── */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ══════════════════════════════════════════════════════
+       DASHBOARD
+    ══════════════════════════════════════════════════════ */
+    #dashboard { display: block; }
+
+    .dash-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 32px 40px 20px;
+    }
+    .dash-header h1 { font-size: 26px; font-weight: 700; }
+
+    .dash-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr));
+      gap: 18px; padding: 0 40px 60px;
+    }
+
+    /* Course card */
+    .course-card {
+      background: var(--surface); border-radius: var(--radius);
+      border: 1px solid var(--border); overflow: hidden;
+      cursor: pointer; transition: border-color .2s, transform .15s, opacity .15s;
+      position: relative;
+    }
+    .course-card:hover { border-color: var(--accent); transform: translateY(-3px); }
+    .course-card.dragging { opacity: .35; transform: none; }
+    .course-card.drag-over { border-color: var(--accent); box-shadow: -4px 0 0 var(--accent); transform: translateY(-3px); }
+
+    /* Card drag handle */
+    .card-drag-handle {
+      position: absolute; top: 8px; left: 8px;
+      background: rgba(0,0,0,.55); border: none; border-radius: 6px;
+      width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+      cursor: grab; opacity: 0; transition: opacity .2s; color: #ccc; font-size: 14px;
+      user-select: none; z-index: 2;
+    }
+    .course-card:hover .card-drag-handle { opacity: 1; }
+    .card-drag-handle:active { cursor: grabbing; }
+
+    .card-thumb {
+      width: 100%; height: 130px; object-fit: cover;
+      display: block; background: var(--surface2);
+      font-size: 64px; line-height: 130px; text-align: center;
+    }
+
+    .card-body { padding: 14px; }
+    .card-emoji { font-size: 18px; margin-right: 6px; }
+    .card-name  { font-size: 15px; font-weight: 600; }
+    .card-grade {
+      margin-top: 6px; font-size: 13px; color: var(--muted);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .grade-badge {
+      padding: 2px 8px; border-radius: 20px; font-size: 12px; font-weight: 700;
+    }
+    .grade-badge.green  { background: rgba(76,175,120,.2); color: var(--green); }
+    .grade-badge.yellow { background: rgba(224,168,76,.2); color: var(--yellow); }
+    .grade-badge.red    { background: rgba(224,82,82,.2);  color: var(--danger); }
+
+    .card-delete {
+      position: absolute; top: 8px; right: 8px;
+      background: rgba(0,0,0,.55); border: none; border-radius: 50%;
+      width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; opacity: 0; transition: opacity .2s; color: #fff; font-size: 14px;
+    }
+    .course-card:hover .card-delete { opacity: 1; }
+    .card-delete:hover { background: var(--danger); }
+
+    /* New course card */
+    .new-card {
+      background: var(--surface); border-radius: var(--radius);
+      border: 2px dashed var(--border); display: flex;
+      align-items: center; justify-content: center;
+      flex-direction: column; gap: 8px; min-height: 188px;
+      cursor: pointer; transition: border-color .2s;
+      color: var(--muted); font-size: 14px;
+    }
+    .new-card:hover { border-color: var(--accent); color: var(--text); }
+    .new-card .plus { font-size: 32px; line-height: 1; }
+
+    /* ══════════════════════════════════════════════════════
+       OVERALL AVERAGE TAB
+    ══════════════════════════════════════════════════════ */
+    .overall-body { padding: 32px 40px 60px; max-width: 820px; }
+
+    .overall-table {
+      width: 100%; border-collapse: collapse; margin-bottom: 14px;
+    }
+    .overall-table th {
+      text-align: left; font-size: 12px; text-transform: uppercase;
+      letter-spacing: .06em; color: var(--muted); padding: 0 8px 12px;
+    }
+    .overall-table td { padding: 7px 8px; vertical-align: middle; }
+    .overall-table td:last-child { text-align: right; }
+
+    .ov-name    { width: 35%; }
+    .ov-grade   { width: 22%; }
+    .ov-credits { width: 18%; }
+    .ov-type    { width: 14%; }
+    .ov-del     { width: 11%; }
+
+    .linked-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11px; font-weight: 600; padding: 2px 8px;
+      border-radius: 20px; background: rgba(91,106,245,.15);
+      color: var(--accent);
+    }
+    .custom-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11px; font-weight: 600; padding: 2px 8px;
+      border-radius: 20px; background: rgba(76,175,120,.15);
+      color: var(--green);
+    }
+
+    .ov-course-name {
+      font-size: 14px; font-weight: 500;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .ov-course-emoji { font-size: 16px; }
+
+    .ov-grade-cell { font-size: 14px; font-weight: 600; }
+    .ov-grade-cell.green  { color: var(--green); }
+    .ov-grade-cell.yellow { color: var(--yellow); }
+    .ov-grade-cell.red    { color: var(--danger); }
+    .ov-grade-cell.muted  { color: var(--muted); font-weight: 400; font-style: italic; }
+
+    .ov-credits-cell input { max-width: 80px; }
+
+    .ov-empty {
+      text-align: center; padding: 60px 20px; color: var(--muted); font-size: 14px;
+    }
+    .ov-empty .ov-empty-icon { font-size: 40px; margin-bottom: 12px; }
+
+    /* Toggle switch for modal */
+    .type-toggle {
+      display: flex; background: var(--surface2); border-radius: 8px;
+      border: 1px solid var(--border); overflow: hidden; margin-bottom: 18px;
+    }
+    .type-toggle-btn {
+      flex: 1; padding: 9px 0; font-size: 13px; font-weight: 500;
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; transition: background .15s, color .15s;
+    }
+    .type-toggle-btn.active { background: var(--accent); color: #fff; }
+
+    /* Overall result card */
+    .overall-result {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px 28px;
+      display: flex; flex-wrap: wrap; gap: 28px; align-items: center;
+      margin-top: 24px;
+    }
+    .or-item { flex: 1; min-width: 130px; }
+    .or-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .or-value { font-size: 36px; font-weight: 700; margin-top: 4px; }
+    .or-value.green  { color: var(--green); }
+    .or-value.yellow { color: var(--yellow); }
+    .or-value.red    { color: var(--danger); }
+
+    .or-breakdown { flex: 2; min-width: 200px; }
+    .or-breakdown-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .or-breakdown-bar-track {
+      height: 10px; background: var(--surface2); border-radius: 99px; overflow: hidden;
+    }
+    .or-breakdown-bar-fill {
+      height: 100%; border-radius: 99px;
+      background: linear-gradient(90deg, var(--green), #6ef5a0);
+      transition: width .4s ease;
+    }
+    .or-breakdown-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+    /* ══════════════════════════════════════════════════════
+       CALCULATOR VIEW
+    ══════════════════════════════════════════════════════ */
+    #calculator { display: none; }
+
+    .calc-header {
+      display: flex; align-items: center; gap: 14px;
+      padding: 28px 40px 0;
+    }
+    .back-btn {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 14px; cursor: pointer;
+      color: var(--text); font-size: 14px; transition: background .15s;
+    }
+    .back-btn:hover { background: var(--border); }
+    .calc-title { font-size: 22px; font-weight: 700; }
+
+    .calc-body { padding: 24px 40px 60px; max-width: 860px; }
+
+    /* Table */
+    .entries-table {
+      width: 100%; border-collapse: collapse; margin-bottom: 14px;
+    }
+    .entries-table th {
+      text-align: left; font-size: 12px; text-transform: uppercase;
+      letter-spacing: .06em; color: var(--muted); padding: 0 8px 12px;
+    }
+    .entries-table td { padding: 5px 8px; }
+    .entries-table td:last-child { text-align: right; }
+
+    .entry-handle { width: 3%; }
+    .entry-name   { width: 28%; }
+    .entry-grade  { width: 26%; }
+    .entry-weight { width: 12%; }
+    .entry-acts   { width: 19%; white-space: nowrap; }
+    .entry-del    { width: 10%; }
+
+    /* Drag handle */
+    .drag-handle {
+      color: var(--border); cursor: grab; font-size: 16px;
+      padding: 6px 4px; line-height: 1; user-select: none;
+      transition: color .15s;
+    }
+    .drag-handle:hover { color: var(--muted); }
+    .drag-handle:active { cursor: grabbing; }
+
+    /* Drag states */
+    tr.dragging { opacity: .4; }
+    tr.drag-over td { box-shadow: inset 0 -2px 0 var(--accent); }
+
+    /* Exempt row */
+    tr.is-exempt td { opacity: .45; }
+    tr.is-exempt td.entry-acts { opacity: 1; }
+    tr.is-exempt td.entry-handle { opacity: 1; }
+
+    /* Grade cell flex container */
+    .grade-cell { display: flex; align-items: center; gap: 5px; }
+    .grade-cell input { flex: 1; min-width: 0; }
+    .old-grade {
+      font-size: 12px; color: var(--muted);
+      text-decoration: line-through; white-space: nowrap;
+    }
+    .revert-btn {
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; font-size: 14px; padding: 2px 4px; line-height: 1;
+      border-radius: 4px; transition: color .15s;
+      flex-shrink: 0;
+    }
+    .revert-btn:hover { color: var(--text); }
+
+    /* Score mode */
+    .score-slash {
+      color: var(--muted); font-size: 15px; font-weight: 600;
+      flex-shrink: 0; margin: 0 1px;
+    }
+    .score-pct {
+      font-size: 11px; color: var(--muted); white-space: nowrap; flex-shrink: 0;
+    }
+    .mode-toggle-btn {
+      background: none; border: 1px solid var(--border); border-radius: 4px;
+      color: var(--muted); cursor: pointer; font-size: 10px; font-weight: 700;
+      padding: 2px 5px; line-height: 1.4; transition: all .15s; flex-shrink: 0;
+    }
+    .mode-toggle-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Action icon buttons */
+    .act-btn {
+      background: none; border: 1px solid var(--border); border-radius: 6px;
+      color: var(--muted); cursor: pointer; font-size: 11px; font-weight: 600;
+      padding: 3px 7px; transition: all .15s; white-space: nowrap;
+    }
+    .act-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .act-btn.active-exempt {
+      border-color: var(--yellow); color: var(--yellow);
+      background: rgba(224,168,76,.1);
+    }
+    .act-btn.active-replace {
+      border-color: var(--accent); color: var(--accent);
+      background: rgba(91,106,245,.1);
+    }
+
+    .del-row {
+      background: none; border: none; color: var(--muted);
+      cursor: pointer; font-size: 16px; padding: 4px 8px;
+      border-radius: 6px; transition: color .15s, background .15s;
+    }
+    .del-row:hover { color: var(--danger); background: rgba(224,82,82,.1); }
+
+    .add-row-btn {
+      display: flex; align-items: center; gap: 6px;
+      background: none; border: 1px dashed var(--border);
+      color: var(--muted); border-radius: 8px; padding: 8px 14px;
+      cursor: pointer; font-size: 14px; transition: border-color .15s, color .15s;
+      width: 100%; margin-bottom: 28px;
+    }
+    .add-row-btn:hover { border-color: var(--accent); color: var(--text); }
+
+    /* Results */
+    .result-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px 28px;
+      display: flex; flex-wrap: wrap; gap: 28px; align-items: center;
+    }
+    .result-item { flex: 1; min-width: 140px; }
+    .result-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .result-value { font-size: 36px; font-weight: 700; margin-top: 4px; }
+    .result-value.green  { color: var(--green); }
+    .result-value.yellow { color: var(--yellow); }
+    .result-value.red    { color: var(--danger); }
+
+    .weight-bar-wrap { flex: 2; min-width: 200px; }
+    .weight-bar-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+    .weight-bar-track {
+      height: 10px; background: var(--surface2); border-radius: 99px; overflow: hidden;
+    }
+    .weight-bar-fill {
+      height: 100%; border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), #8b6ef5);
+      transition: width .4s ease;
+    }
+    .weight-bar-note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+    /* ── Responsive ───────────────────────────────────────── */
+    @media (max-width: 560px) {
+      .dash-header, .dash-grid, .calc-header, .calc-body, .overall-body { padding-left: 18px; padding-right: 18px; }
+      .tab-nav { padding: 0 18px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ════════════════════ DASHBOARD ════════════════════ -->
+<section id="dashboard">
+  <div class="dash-header">
+    <h1>Grade Calculator</h1>
+    <button class="btn btn-primary" id="dashActionBtn" onclick="openNewCourseModal()">
+      <span>＋</span> New course
+    </button>
+  </div>
+
+  <!-- Tab navigation -->
+  <nav class="tab-nav">
+    <button class="tab-btn active" onclick="switchTab('courses')">My Courses</button>
+    <button class="tab-btn" onclick="switchTab('overall')">Overall Average</button>
+  </nav>
+
+  <!-- Tab: My Courses -->
+  <div class="tab-panel active" id="tab-courses">
+    <div class="dash-grid" id="courseGrid"></div>
+  </div>
+
+  <!-- Tab: Overall Average -->
+  <div class="tab-panel" id="tab-overall">
+    <div class="overall-body">
+
+      <table class="overall-table" id="overallTable">
+        <thead>
+          <tr>
+            <th class="ov-name">Course</th>
+            <th class="ov-grade">Current Grade</th>
+            <th class="ov-credits">Credits</th>
+            <th class="ov-type">Type</th>
+            <th class="ov-del"></th>
+          </tr>
+        </thead>
+        <tbody id="overallTbody"></tbody>
+      </table>
+
+      <button class="add-row-btn" onclick="openOverallAddModal()">＋ Add course to average</button>
+
+      <div class="overall-result" id="overallResult">
+        <div class="or-item">
+          <div class="or-label">Overall Average</div>
+          <div class="or-value" id="orGrade">—</div>
+        </div>
+        <div class="or-item">
+          <div class="or-label">Letter Grade</div>
+          <div class="or-value" id="orLetter">—</div>
+        </div>
+        <div class="or-breakdown">
+          <div class="or-breakdown-label">Total credits counted</div>
+          <div class="or-breakdown-bar-track">
+            <div class="or-breakdown-bar-fill" id="orBar" style="width:0%"></div>
+          </div>
+          <div class="or-breakdown-note" id="orNote">No courses added yet</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════ CALCULATOR ════════════════════ -->
+<section id="calculator">
+  <div class="calc-header">
+    <button class="back-btn" onclick="showDashboard()">← Back</button>
+    <span class="calc-title" id="calcTitle"></span>
+  </div>
+  <div class="calc-body">
+    <table class="entries-table">
+      <thead>
+        <tr>
+          <th class="entry-handle"></th>
+          <th class="entry-name">Assignment / Exam <span style="font-weight:400;text-transform:none;">(optional)</span></th>
+          <th class="entry-grade">Grade <span style="font-weight:400;text-transform:none;font-size:11px;">(score or %)</span></th>
+          <th class="entry-weight">Weight&nbsp;%</th>
+          <th class="entry-acts"></th>
+          <th class="entry-del"></th>
+        </tr>
+      </thead>
+      <tbody id="entriesTbody"></tbody>
+    </table>
+
+    <button class="add-row-btn" onclick="addRow()">＋ Add row</button>
+
+    <div class="result-card">
+      <div class="result-item">
+        <div class="result-label">Weighted grade</div>
+        <div class="result-value" id="resultGrade">—</div>
+      </div>
+      <div class="result-item">
+        <div class="result-label">Letter grade</div>
+        <div class="result-value" id="resultLetter">—</div>
+      </div>
+      <div class="weight-bar-wrap">
+        <div class="weight-bar-label">Total weight assigned</div>
+        <div class="weight-bar-track">
+          <div class="weight-bar-fill" id="weightBar" style="width:0%"></div>
+        </div>
+        <div class="weight-bar-note" id="weightNote">0% of 100% assigned</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════ MODALS ════════════════════════ -->
+
+<!-- New course modal -->
+<div class="overlay" id="newCourseOverlay">
+  <div class="modal">
+    <h2>New course</h2>
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <div>
+        <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">Course name</label>
+        <input type="text" id="newCourseName" placeholder="e.g. Calculus I" />
+      </div>
+      <div>
+        <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">Emoji icon</label>
+        <input type="text" id="newCourseEmoji" placeholder="📚" maxlength="2" style="width:80px;" />
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('newCourseOverlay')">Cancel</button>
+      <button class="btn btn-primary" onclick="createCourse()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm delete course modal -->
+<div class="overlay" id="deleteOverlay">
+  <div class="modal">
+    <h2>Delete course?</h2>
+    <p style="color:var(--muted);font-size:14px;margin-top:4px;">All grades for this course will be permanently removed.</p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('deleteOverlay')">Cancel</button>
+      <button class="btn btn-danger" onclick="confirmDelete()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add to Overall Average modal -->
+<div class="overlay" id="overallAddOverlay">
+  <div class="modal">
+    <h2>Add course to average</h2>
+
+    <div class="type-toggle" id="overallTypeToggle">
+      <button class="type-toggle-btn active" onclick="setOverallType('linked')">Link existing course</button>
+      <button class="type-toggle-btn" onclick="setOverallType('custom')">Enter manually</button>
+    </div>
+
+    <!-- Linked course fields -->
+    <div id="linkedFields" style="display:flex;flex-direction:column;gap:14px;">
+      <div>
+        <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">Select course</label>
+        <select id="linkedCourseSelect"></select>
+      </div>
+      <div>
+        <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">Credits</label>
+        <input type="number" id="linkedCredits" min="0.5" step="0.5" placeholder="e.g. 3" style="max-width:120px;" />
+      </div>
+    </div>
+
+    <!-- Custom course fields -->
+    <div id="customFields" style="display:none;flex-direction:column;gap:14px;">
+      <div>
+        <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">Course name</label>
+        <input type="text" id="customCourseName" placeholder="e.g. Physics II" />
+      </div>
+      <div>
+        <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">Current grade (%)</label>
+        <input type="number" id="customCourseGrade" min="0" max="100" step="0.1" placeholder="0–100" style="max-width:120px;" />
+      </div>
+      <div>
+        <label style="font-size:13px;color:var(--muted);display:block;margin-bottom:6px;">Credits</label>
+        <input type="number" id="customCredits" min="0.5" step="0.5" placeholder="e.g. 3" style="max-width:120px;" />
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('overallAddOverlay')">Cancel</button>
+      <button class="btn btn-primary" onclick="addOverallItem()">Add</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── Storage helpers ──────────────────────────────────────
+  const KEY = 'grade_calc_v1';
+
+  function loadData() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || { courses: [], overallItems: [] }; }
+    catch { return { courses: [], overallItems: [] }; }
+  }
+
+  function saveData(data) {
+    localStorage.setItem(KEY, JSON.stringify(data));
+  }
+
+  // ── State ─────────────────────────────────────────────────
+  let data = loadData();
+  if (!data.overallItems) data.overallItems = [];
+
+  let activeCourseId = null;
+  let pendingDeleteId = null;
+  let entryHistory = [];
+  let dragSrcIndex = null;
+  let courseDragSrcIndex = null;
+  let currentTab = 'courses';
+  let overallAddType = 'linked';
+
+  // ── Utility ───────────────────────────────────────────────
+  function uid() { return Math.random().toString(36).slice(2, 10); }
+
+  function gradeColor(g) {
+    if (g >= 80) return 'green';
+    if (g >= 60) return 'yellow';
+    return 'red';
+  }
+
+  function letterGrade(g) {
+    if (g >= 90) return 'A';
+    if (g >= 80) return 'B';
+    if (g >= 70) return 'C';
+    if (g >= 60) return 'D';
+    return 'F';
+  }
+
+  // ── Weighted calculation ──────────────────────────────────
+  function calcCourse(entries) {
+    let weightedSum = 0, totalWeight = 0;
+    for (const e of entries) {
+      if (e.exempt) continue;
+      const rawGrade = (e.replacement !== '' && e.replacement != null) ? e.replacement : e.grade;
+      const g = parseFloat(rawGrade);
+      const w = parseFloat(e.weight);
+      if (!isNaN(g) && !isNaN(w) && w > 0) {
+        weightedSum += g * w;
+        totalWeight += w;
+      }
+    }
+    if (totalWeight === 0) return { grade: null, totalWeight: 0 };
+    return { grade: weightedSum / totalWeight, totalWeight };
+  }
+
+  // ── Tab navigation ────────────────────────────────────────
+  function switchTab(tab) {
+    currentTab = tab;
+    document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+      btn.classList.toggle('active', (i === 0 && tab === 'courses') || (i === 1 && tab === 'overall'));
+    });
+    document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.remove('active'));
+    document.getElementById('tab-' + tab).classList.add('active');
+
+    const actionBtn = document.getElementById('dashActionBtn');
+    if (tab === 'courses') {
+      actionBtn.style.display = '';
+      actionBtn.innerHTML = '<span>＋</span> New course';
+      actionBtn.onclick = openNewCourseModal;
+    } else {
+      actionBtn.style.display = 'none';
+      renderOverall();
+    }
+  }
+
+  // ── Dashboard ────────────────────────────────────────────
+  const EMOJIS = ['📚','✏️','🔬','🧮','🌍','🎨','🎵','💻','📐','⚗️','🏛️','📖'];
+
+  function renderDashboard() {
+    const grid = document.getElementById('courseGrid');
+    grid.innerHTML = '';
+
+    data.courses.forEach((course, idx) => {
+      const { grade, totalWeight } = calcCourse(course.entries);
+      const hasGrade = grade !== null;
+
+      const card = document.createElement('div');
+      card.className = 'course-card';
+      card.onclick = () => openCourse(course.id);
+
+      const badgeClass = hasGrade ? gradeColor(grade) : '';
+      const badgeText  = hasGrade ? grade.toFixed(1) + '%' : 'No entries';
+
+      card.innerHTML = `
+        <div class="card-drag-handle" title="Drag to reorder">⠿</div>
+        <div class="card-thumb">${course.emoji || '📚'}</div>
+        <div class="card-body">
+          <div class="card-name">${escHtml(course.name)}</div>
+          <div class="card-grade">
+            <span class="grade-badge ${badgeClass}">${badgeText}</span>
+            <span>${course.entries.length} item${course.entries.length !== 1 ? 's' : ''}</span>
+          </div>
+        </div>
+        <button class="card-delete" title="Delete course" onclick="openDeleteModal(event, '${course.id}')">✕</button>
+      `;
+
+      const handle = card.querySelector('.card-drag-handle');
+      handle.addEventListener('mousedown', e => {
+        e.stopPropagation();
+        card.draggable = true;
+      });
+      handle.addEventListener('click', e => e.stopPropagation());
+
+      card.addEventListener('dragstart', e => {
+        courseDragSrcIndex = idx;
+        e.dataTransfer.effectAllowed = 'move';
+        setTimeout(() => card.classList.add('dragging'), 0);
+      });
+      card.addEventListener('dragend', () => {
+        card.draggable = false;
+        card.classList.remove('dragging');
+        document.querySelectorAll('.course-card').forEach(c => c.classList.remove('drag-over'));
+      });
+      card.addEventListener('dragover', e => {
+        e.preventDefault();
+        document.querySelectorAll('.course-card').forEach(c => c.classList.remove('drag-over'));
+        if (courseDragSrcIndex !== idx) card.classList.add('drag-over');
+      });
+      card.addEventListener('drop', e => {
+        e.preventDefault();
+        if (courseDragSrcIndex === null || courseDragSrcIndex === idx) return;
+        const [moved] = data.courses.splice(courseDragSrcIndex, 1);
+        data.courses.splice(idx, 0, moved);
+        courseDragSrcIndex = null;
+        saveData(data);
+        renderDashboard();
+      });
+
+      grid.appendChild(card);
+    });
+
+    const newCard = document.createElement('div');
+    newCard.className = 'new-card';
+    newCard.onclick = openNewCourseModal;
+    newCard.innerHTML = `<span class="plus">＋</span><span>New course</span>`;
+    grid.appendChild(newCard);
+  }
+
+  // ── Create / delete course ────────────────────────────────
+  function openNewCourseModal() {
+    document.getElementById('newCourseName').value = '';
+    document.getElementById('newCourseEmoji').value = '';
+    openModal('newCourseOverlay');
+    setTimeout(() => document.getElementById('newCourseName').focus(), 50);
+  }
+
+  function createCourse() {
+    const name = document.getElementById('newCourseName').value.trim();
+    if (!name) { document.getElementById('newCourseName').focus(); return; }
+    const emoji = document.getElementById('newCourseEmoji').value.trim() ||
+                  EMOJIS[data.courses.length % EMOJIS.length];
+    const course = { id: uid(), name, emoji, entries: [] };
+    data.courses.push(course);
+    saveData(data);
+    closeModal('newCourseOverlay');
+    renderDashboard();
+  }
+
+  function openDeleteModal(e, id) {
+    e.stopPropagation();
+    pendingDeleteId = id;
+    openModal('deleteOverlay');
+  }
+
+  function confirmDelete() {
+    data.overallItems = data.overallItems.filter(item => item.courseId !== pendingDeleteId);
+    data.courses = data.courses.filter(c => c.id !== pendingDeleteId);
+    saveData(data);
+    closeModal('deleteOverlay');
+    renderDashboard();
+  }
+
+  // ── Open a course ─────────────────────────────────────────
+  function openCourse(id) {
+    activeCourseId = id;
+    const course = data.courses.find(c => c.id === id);
+    document.getElementById('calcTitle').textContent = `${course.emoji}  ${course.name}`;
+    renderEntries(course.entries);
+    document.getElementById('dashboard').style.display = 'none';
+    document.getElementById('calculator').style.display = 'block';
+  }
+
+  function showDashboard() {
+    activeCourseId = null;
+    entryHistory = [];
+    document.getElementById('calculator').style.display = 'none';
+    document.getElementById('dashboard').style.display = 'block';
+    renderDashboard();
+    if (currentTab === 'overall') renderOverall();
+  }
+
+  // ── Undo history ──────────────────────────────────────────
+  function pushHistory() {
+    const course = data.courses.find(c => c.id === activeCourseId);
+    if (!course) return;
+    entryHistory.push(JSON.stringify(course.entries));
+    if (entryHistory.length > 50) entryHistory.shift();
+  }
+
+  function undoAction() {
+    if (!activeCourseId || entryHistory.length === 0) return;
+    const course = data.courses.find(c => c.id === activeCourseId);
+    if (!course) return;
+    course.entries = JSON.parse(entryHistory.pop());
+    saveData(data);
+    renderEntries(course.entries);
+  }
+
+  // ── Grade mode helpers ────────────────────────────────────
+  function computeScorePct(earned, total) {
+    const e = parseFloat(earned);
+    const t = parseFloat(total);
+    if (!isNaN(e) && !isNaN(t) && t > 0) return e / t * 100;
+    return null;
+  }
+
+  function scoreLabel(earned, total) {
+    const pct = computeScorePct(earned, total);
+    return pct !== null ? `(${pct.toFixed(1)}%)` : '';
+  }
+
+  // ── Entries table ─────────────────────────────────────────
+  function renderEntries(entries) {
+    const tbody = document.getElementById('entriesTbody');
+    tbody.innerHTML = '';
+    entries.forEach((entry, i) => {
+      const hasReplacement = entry.replacement !== '' && entry.replacement != null;
+      const isExempt = !!entry.exempt;
+      const isScore = entry.gradeMode === 'score';
+
+      let gradeCell;
+
+      if (isScore) {
+        if (hasReplacement) {
+          const origLabel = (entry.earned !== '' && entry.total !== '')
+            ? `${escHtml(String(entry.earned))}/${escHtml(String(entry.total))}`
+            : escHtml(String(entry.grade));
+          const repPct = scoreLabel(entry.replacementEarned, entry.replacementTotal);
+          gradeCell = `<div class="grade-cell">
+            <span class="old-grade" title="Original score">${origLabel}</span>
+            <input type="number" min="0" step="any"
+                   value="${escHtml(String(entry.replacementEarned != null ? entry.replacementEarned : ''))}"
+                   placeholder="earned"
+                   oninput="updateReplacementScore(${i},'earned',this.value)"
+                   ${isExempt ? 'disabled' : ''} style="max-width:56px;" />
+            <span class="score-slash">/</span>
+            <input type="number" min="0" step="any"
+                   value="${escHtml(String(entry.replacementTotal != null ? entry.replacementTotal : ''))}"
+                   placeholder="of"
+                   oninput="updateReplacementScore(${i},'total',this.value)"
+                   ${isExempt ? 'disabled' : ''} style="max-width:56px;" />
+            <span class="score-pct" id="rep-pct-${i}">${repPct}</span>
+            <button class="revert-btn" onclick="clearReplacement(${i})" title="Revert to original">↩</button>
+          </div>`;
+        } else {
+          const pct = scoreLabel(entry.earned, entry.total);
+          gradeCell = `<div class="grade-cell">
+            <input type="number" min="0" step="any"
+                   value="${escHtml(String(entry.earned != null ? entry.earned : ''))}"
+                   placeholder="earned"
+                   oninput="updateScore(${i},'earned',this.value)"
+                   ${isExempt ? 'disabled' : ''} style="max-width:56px;" />
+            <span class="score-slash">/</span>
+            <input type="number" min="0" step="any"
+                   value="${escHtml(String(entry.total != null ? entry.total : ''))}"
+                   placeholder="of"
+                   oninput="updateScore(${i},'total',this.value)"
+                   ${isExempt ? 'disabled' : ''} style="max-width:56px;" />
+            <span class="score-pct" id="score-pct-${i}">${pct}</span>
+            <button class="mode-toggle-btn" onclick="toggleGradeMode(${i})" title="Switch to percent input">%</button>
+          </div>`;
+        }
+      } else {
+        if (hasReplacement) {
+          gradeCell = `<div class="grade-cell">
+            <span class="old-grade" title="Original grade">${escHtml(String(entry.grade))}</span>
+            <input type="number" min="0" max="100" step="0.1"
+                   value="${escHtml(String(entry.replacement))}"
+                   placeholder="new"
+                   oninput="updateEntry(${i},'replacement',this.value)"
+                   ${isExempt ? 'disabled' : ''} style="max-width:72px;" />
+            <button class="revert-btn" onclick="clearReplacement(${i})" title="Revert to original grade">↩</button>
+          </div>`;
+        } else {
+          gradeCell = `<div class="grade-cell">
+            <input type="number" min="0" max="100" step="0.1"
+                   value="${escHtml(String(entry.grade))}"
+                   placeholder="0–100"
+                   oninput="updateEntry(${i},'grade',this.value)"
+                   ${isExempt ? 'disabled' : ''} />
+            <button class="mode-toggle-btn" onclick="toggleGradeMode(${i})" title="Switch to score input (e.g. 19/20)">#</button>
+          </div>`;
+        }
+      }
+
+      const tr = document.createElement('tr');
+      if (isExempt) tr.classList.add('is-exempt');
+      tr.innerHTML = `
+        <td class="entry-handle"><span class="drag-handle" title="Drag to reorder">⠿</span></td>
+        <td class="entry-name">
+          <input type="text" value="${escHtml(entry.name)}" placeholder="Assignment name"
+                 oninput="updateEntry(${i},'name',this.value)" />
+        </td>
+        <td class="entry-grade">${gradeCell}</td>
+        <td class="entry-weight">
+          <input type="number" min="0" max="100" step="0.1" value="${escHtml(String(entry.weight))}"
+                 placeholder="%" oninput="updateEntry(${i},'weight',this.value)"
+                 ${isExempt ? 'disabled' : ''} />
+        </td>
+        <td class="entry-acts">
+          <button class="act-btn ${isExempt ? 'active-exempt' : ''}"
+                  onclick="toggleExempt(${i})" title="${isExempt ? 'Remove exemption' : 'Exempt this entry'}">
+            ${isExempt ? '⊘ Exempt' : 'Exempt'}
+          </button>
+          ${!isExempt && !hasReplacement
+            ? `<button class="act-btn" onclick="setReplacement(${i})"
+                       title="Replace grade (keeps old grade visible)" style="margin-left:4px;">↻ Replace</button>`
+            : !isExempt && hasReplacement
+            ? `<button class="act-btn active-replace" onclick="clearReplacement(${i})"
+                       title="Revert to original grade" style="margin-left:4px;">↻ Replaced</button>`
+            : ''}
+        </td>
+        <td class="entry-del">
+          <button class="del-row" onclick="deleteRow(${i})" title="Remove">✕</button>
+        </td>
+      `;
+
+      const handle = tr.querySelector('.drag-handle');
+      handle.addEventListener('mousedown', () => { tr.draggable = true; });
+      tr.addEventListener('dragstart', e => {
+        dragSrcIndex = i;
+        e.dataTransfer.effectAllowed = 'move';
+        setTimeout(() => tr.classList.add('dragging'), 0);
+      });
+      tr.addEventListener('dragend', () => {
+        tr.draggable = false;
+        tr.classList.remove('dragging');
+        document.querySelectorAll('#entriesTbody tr').forEach(r => r.classList.remove('drag-over'));
+      });
+      tr.addEventListener('dragover', e => {
+        e.preventDefault();
+        document.querySelectorAll('#entriesTbody tr').forEach(r => r.classList.remove('drag-over'));
+        tr.classList.add('drag-over');
+      });
+      tr.addEventListener('drop', e => {
+        e.preventDefault();
+        if (dragSrcIndex === null || dragSrcIndex === i) return;
+        pushHistory();
+        const course = data.courses.find(c => c.id === activeCourseId);
+        const [moved] = course.entries.splice(dragSrcIndex, 1);
+        course.entries.splice(i, 0, moved);
+        dragSrcIndex = null;
+        saveData(data);
+        renderEntries(course.entries);
+      });
+
+      tbody.appendChild(tr);
+    });
+    updateResults();
+  }
+
+  function addRow() {
+    pushHistory();
+    const course = data.courses.find(c => c.id === activeCourseId);
+    course.entries.push({
+      name: '', grade: '', weight: '', exempt: false, replacement: '',
+      gradeMode: 'score', earned: '', total: '',
+      replacementEarned: '', replacementTotal: ''
+    });
+    saveData(data);
+    renderEntries(course.entries);
+    const rows = document.querySelectorAll('#entriesTbody tr');
+    if (rows.length) rows[rows.length - 1].querySelector('input').focus();
+  }
+
+  function deleteRow(i) {
+    pushHistory();
+    const course = data.courses.find(c => c.id === activeCourseId);
+    course.entries.splice(i, 1);
+    saveData(data);
+    renderEntries(course.entries);
+  }
+
+  function updateEntry(i, field, val) {
+    const course = data.courses.find(c => c.id === activeCourseId);
+    course.entries[i][field] = val;
+    saveData(data);
+    updateResults();
+  }
+
+  // ── Score mode: update earned/total and recompute grade % ─
+  function updateScore(i, field, val) {
+    const course = data.courses.find(c => c.id === activeCourseId);
+    const entry = course.entries[i];
+    if (field === 'earned') entry.earned = val;
+    if (field === 'total')  entry.total  = val;
+
+    const pct = computeScorePct(entry.earned, entry.total);
+    entry.grade = pct !== null ? String(pct) : '';
+    saveData(data);
+    updateResults();
+
+    const pctEl = document.getElementById(`score-pct-${i}`);
+    if (pctEl) pctEl.textContent = pct !== null ? `(${pct.toFixed(1)}%)` : '';
+  }
+
+  function updateReplacementScore(i, field, val) {
+    const course = data.courses.find(c => c.id === activeCourseId);
+    const entry = course.entries[i];
+    if (field === 'earned') entry.replacementEarned = val;
+    if (field === 'total')  entry.replacementTotal  = val;
+
+    const pct = computeScorePct(entry.replacementEarned, entry.replacementTotal);
+    entry.replacement = pct !== null ? String(pct) : '';
+    saveData(data);
+    updateResults();
+
+    const pctEl = document.getElementById(`rep-pct-${i}`);
+    if (pctEl) pctEl.textContent = pct !== null ? `(${pct.toFixed(1)}%)` : '';
+  }
+
+  // ── Toggle between score (X/Y) and percent mode ───────────
+  function toggleGradeMode(i) {
+    pushHistory();
+    const course = data.courses.find(c => c.id === activeCourseId);
+    const entry = course.entries[i];
+    if (entry.gradeMode === 'score') {
+      entry.gradeMode = 'percent';
+      // grade is already the computed percent; keep it
+    } else {
+      entry.gradeMode = 'score';
+      entry.earned = '';
+      entry.total  = '';
+      // grade stays as whatever percent was typed; it will still calculate correctly
+    }
+    saveData(data);
+    renderEntries(course.entries);
+    // Focus first input in that row
+    const rows = document.querySelectorAll('#entriesTbody tr');
+    if (rows[i]) {
+      const inp = rows[i].querySelector('.entry-grade input');
+      if (inp) inp.focus();
+    }
+  }
+
+  function toggleExempt(i) {
+    pushHistory();
+    const course = data.courses.find(c => c.id === activeCourseId);
+    course.entries[i].exempt = !course.entries[i].exempt;
+    saveData(data);
+    renderEntries(course.entries);
+  }
+
+  function setReplacement(i) {
+    pushHistory();
+    const course = data.courses.find(c => c.id === activeCourseId);
+    const entry = course.entries[i];
+    entry.replacement = entry.grade;
+    if (entry.gradeMode === 'score') {
+      entry.replacementEarned = entry.earned;
+      entry.replacementTotal  = entry.total;
+    }
+    saveData(data);
+    renderEntries(course.entries);
+    const rows = document.querySelectorAll('#entriesTbody tr');
+    const input = rows[i] && rows[i].querySelector('.grade-cell input');
+    if (input) { input.select(); input.focus(); }
+  }
+
+  function clearReplacement(i) {
+    pushHistory();
+    const course = data.courses.find(c => c.id === activeCourseId);
+    const entry = course.entries[i];
+    entry.replacement = '';
+    entry.replacementEarned = '';
+    entry.replacementTotal  = '';
+    saveData(data);
+    renderEntries(course.entries);
+  }
+
+  function updateResults() {
+    const course = data.courses.find(c => c.id === activeCourseId);
+    const { grade, totalWeight } = calcCourse(course.entries);
+
+    const gradeEl  = document.getElementById('resultGrade');
+    const letterEl = document.getElementById('resultLetter');
+    const bar      = document.getElementById('weightBar');
+    const note     = document.getElementById('weightNote');
+
+    if (grade === null) {
+      gradeEl.textContent  = '—';
+      letterEl.textContent = '—';
+      gradeEl.className = letterEl.className = 'result-value';
+    } else {
+      const cls = gradeColor(grade);
+      gradeEl.textContent  = grade.toFixed(2) + '%';
+      letterEl.textContent = letterGrade(grade);
+      gradeEl.className  = `result-value ${cls}`;
+      letterEl.className = `result-value ${cls}`;
+    }
+
+    const pct = Math.min(totalWeight, 100);
+    bar.style.width = pct + '%';
+    bar.style.background = totalWeight > 100
+      ? 'linear-gradient(90deg, var(--danger), #ff7070)'
+      : 'linear-gradient(90deg, var(--accent), #8b6ef5)';
+    note.textContent = `${totalWeight.toFixed(1)}% of 100% assigned${totalWeight > 100 ? ' ⚠️ over 100%' : ''}`;
+  }
+
+  // ══════════════════════════════════════════════════════════
+  // OVERALL AVERAGE
+  // ══════════════════════════════════════════════════════════
+
+  function resolveOverallGrade(item) {
+    if (item.type === 'custom') {
+      const g = parseFloat(item.grade);
+      return isNaN(g) ? null : g;
+    }
+    const course = data.courses.find(c => c.id === item.courseId);
+    if (!course) return null;
+    const { grade } = calcCourse(course.entries);
+    return grade;
+  }
+
+  function calcOverall() {
+    let weightedSum = 0, totalCredits = 0;
+    for (const item of data.overallItems) {
+      const grade   = resolveOverallGrade(item);
+      const credits = parseFloat(item.credits);
+      if (grade !== null && !isNaN(credits) && credits > 0) {
+        weightedSum  += grade * credits;
+        totalCredits += credits;
+      }
+    }
+    if (totalCredits === 0) return { grade: null, totalCredits: 0 };
+    return { grade: weightedSum / totalCredits, totalCredits };
+  }
+
+  function renderOverall() {
+    const tbody = document.getElementById('overallTbody');
+    tbody.innerHTML = '';
+
+    if (data.overallItems.length === 0) {
+      tbody.innerHTML = `
+        <tr><td colspan="5">
+          <div class="ov-empty">
+            <div class="ov-empty-icon">📊</div>
+            <div>No courses added yet.<br>Click <strong>+ Add course to average</strong> below to get started.</div>
+          </div>
+        </td></tr>`;
+    } else {
+      data.overallItems.forEach((item, i) => {
+        const grade = resolveOverallGrade(item);
+        const credits = parseFloat(item.credits);
+
+        let nameHtml, gradeHtml, typeBadge;
+
+        if (item.type === 'linked') {
+          const course = data.courses.find(c => c.id === item.courseId);
+          if (!course) {
+            data.overallItems.splice(i, 1);
+            saveData(data);
+            renderOverall();
+            return;
+          }
+          nameHtml = `<div class="ov-course-name">
+            <span class="ov-course-emoji">${escHtml(course.emoji || '📚')}</span>
+            <span>${escHtml(course.name)}</span>
+          </div>`;
+          typeBadge = `<span class="linked-badge">🔗 Linked</span>`;
+          if (grade !== null) {
+            const cls = gradeColor(grade);
+            gradeHtml = `<span class="ov-grade-cell ${cls}">${grade.toFixed(1)}%</span>`;
+          } else {
+            gradeHtml = `<span class="ov-grade-cell muted">No entries yet</span>`;
+          }
+        } else {
+          nameHtml = `<div class="ov-course-name"><span>${escHtml(item.name || 'Unnamed')}</span></div>`;
+          typeBadge = `<span class="custom-badge">✏️ Manual</span>`;
+          if (grade !== null) {
+            const cls = gradeColor(grade);
+            gradeHtml = `<span class="ov-grade-cell ${cls}">${grade.toFixed(1)}%</span>`;
+          } else {
+            gradeHtml = `<span class="ov-grade-cell muted">No grade</span>`;
+          }
+        }
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="ov-name">${nameHtml}</td>
+          <td class="ov-grade">${gradeHtml}</td>
+          <td class="ov-credits">
+            <div style="display:flex;align-items:center;gap:4px;">
+              <input type="number" min="0.5" step="0.5"
+                     value="${isNaN(credits) ? '' : credits}"
+                     placeholder="credits"
+                     oninput="updateOverallCredits(${i}, this.value)"
+                     style="max-width:80px;" />
+              <span style="font-size:12px;color:var(--muted);">cr</span>
+            </div>
+          </td>
+          <td class="ov-type">${typeBadge}</td>
+          <td class="ov-del">
+            <button class="del-row" onclick="removeOverallItem(${i})" title="Remove">✕</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    const { grade, totalCredits } = calcOverall();
+    const orGrade  = document.getElementById('orGrade');
+    const orLetter = document.getElementById('orLetter');
+    const orBar    = document.getElementById('orBar');
+    const orNote   = document.getElementById('orNote');
+
+    if (grade === null) {
+      orGrade.textContent  = '—';
+      orLetter.textContent = '—';
+      orGrade.className = orLetter.className = 'or-value';
+      orBar.style.width = '0%';
+      orNote.textContent = totalCredits > 0
+        ? `${totalCredits} credit${totalCredits !== 1 ? 's' : ''} added (waiting for grades)`
+        : 'No courses with grades yet';
+    } else {
+      const cls = gradeColor(grade);
+      orGrade.textContent  = grade.toFixed(2) + '%';
+      orLetter.textContent = letterGrade(grade);
+      orGrade.className  = `or-value ${cls}`;
+      orLetter.className = `or-value ${cls}`;
+      orBar.style.width = Math.min(grade, 100) + '%';
+      const counted = data.overallItems.filter(item => resolveOverallGrade(item) !== null).length;
+      orNote.textContent = `${totalCredits} credit${totalCredits !== 1 ? 's' : ''} across ${counted} course${counted !== 1 ? 's' : ''}`;
+    }
+  }
+
+  function updateOverallCredits(i, val) {
+    data.overallItems[i].credits = val;
+    saveData(data);
+    const { grade, totalCredits } = calcOverall();
+    const orGrade  = document.getElementById('orGrade');
+    const orLetter = document.getElementById('orLetter');
+    const orBar    = document.getElementById('orBar');
+    const orNote   = document.getElementById('orNote');
+
+    if (grade === null) {
+      orGrade.textContent  = '—';
+      orLetter.textContent = '—';
+      orGrade.className = orLetter.className = 'or-value';
+      orBar.style.width = '0%';
+      orNote.textContent = 'No courses with grades yet';
+    } else {
+      const cls = gradeColor(grade);
+      orGrade.textContent  = grade.toFixed(2) + '%';
+      orLetter.textContent = letterGrade(grade);
+      orGrade.className  = `or-value ${cls}`;
+      orLetter.className = `or-value ${cls}`;
+      orBar.style.width = Math.min(grade, 100) + '%';
+      const counted = data.overallItems.filter(item => resolveOverallGrade(item) !== null).length;
+      orNote.textContent = `${totalCredits} credit${totalCredits !== 1 ? 's' : ''} across ${counted} course${counted !== 1 ? 's' : ''}`;
+    }
+  }
+
+  function removeOverallItem(i) {
+    data.overallItems.splice(i, 1);
+    saveData(data);
+    renderOverall();
+  }
+
+  // ── Overall add modal ─────────────────────────────────────
+  function openOverallAddModal() {
+    const select = document.getElementById('linkedCourseSelect');
+    const alreadyLinked = new Set(
+      data.overallItems.filter(i => i.type === 'linked').map(i => i.courseId)
+    );
+    select.innerHTML = '';
+    const available = data.courses.filter(c => !alreadyLinked.has(c.id));
+    if (available.length === 0) {
+      select.innerHTML = '<option value="" disabled selected>No courses available</option>';
+    } else {
+      available.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = `${c.emoji || '📚'} ${c.name}`;
+        select.appendChild(opt);
+      });
+    }
+
+    document.getElementById('linkedCredits').value = '';
+    document.getElementById('customCourseName').value = '';
+    document.getElementById('customCourseGrade').value = '';
+    document.getElementById('customCredits').value = '';
+
+    setOverallType(available.length > 0 ? 'linked' : 'custom');
+    openModal('overallAddOverlay');
+
+    setTimeout(() => {
+      if (overallAddType === 'linked') document.getElementById('linkedCredits').focus();
+      else document.getElementById('customCourseName').focus();
+    }, 60);
+  }
+
+  function setOverallType(type) {
+    overallAddType = type;
+    const btns = document.querySelectorAll('.type-toggle-btn');
+    btns[0].classList.toggle('active', type === 'linked');
+    btns[1].classList.toggle('active', type === 'custom');
+    document.getElementById('linkedFields').style.display = type === 'linked' ? 'flex' : 'none';
+    document.getElementById('customFields').style.display = type === 'custom' ? 'flex' : 'none';
+  }
+
+  function addOverallItem() {
+    if (overallAddType === 'linked') {
+      const select  = document.getElementById('linkedCourseSelect');
+      const credits = document.getElementById('linkedCredits').value.trim();
+      const courseId = select.value;
+      if (!courseId) { select.focus(); return; }
+      if (!credits || parseFloat(credits) <= 0) { document.getElementById('linkedCredits').focus(); return; }
+      data.overallItems.push({ id: uid(), type: 'linked', courseId, credits });
+    } else {
+      const name    = document.getElementById('customCourseName').value.trim();
+      const grade   = document.getElementById('customCourseGrade').value.trim();
+      const credits = document.getElementById('customCredits').value.trim();
+      if (!name) { document.getElementById('customCourseName').focus(); return; }
+      if (!credits || parseFloat(credits) <= 0) { document.getElementById('customCredits').focus(); return; }
+      data.overallItems.push({ id: uid(), type: 'custom', name, grade, credits });
+    }
+    saveData(data);
+    closeModal('overallAddOverlay');
+    renderOverall();
+  }
+
+  // ── Modal helpers ─────────────────────────────────────────
+  function openModal(id)  { document.getElementById(id).classList.add('open'); }
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  document.querySelectorAll('.overlay').forEach(el => {
+    el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
+  });
+
+  document.getElementById('newCourseName').addEventListener('keydown', e => {
+    if (e.key === 'Enter') createCourse();
+  });
+
+  // ── Keyboard shortcuts ────────────────────────────────────
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.overlay.open').forEach(el => el.classList.remove('open'));
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z' && activeCourseId) {
+      const tag = document.activeElement.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        e.preventDefault();
+        undoAction();
+      }
+    }
+  });
+
+  // ── HTML escape ───────────────────────────────────────────
+  function escHtml(str) {
+    return String(str)
+      .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+      .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ── Init ──────────────────────────────────────────────────
+  renderDashboard();
+</script>
+</body>
+</html>
